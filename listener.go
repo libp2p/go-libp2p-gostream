@@ -25,6 +25,11 @@ type listener struct {
 // connections are libp2p streams.
 func (l *listener) Accept() (net.Conn, error) {
 	select {
+	case <-l.ctx.Done():
+		return nil, l.ctx.Err()
+	default:
+	}
+	select {
 	case s := <-l.streamCh:
 		return newConn(s), nil
 	case <-l.ctx.Done():
