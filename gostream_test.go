@@ -9,6 +9,7 @@ import (
 
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peerstore"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/multiformats/go-multiaddr"
@@ -138,4 +139,27 @@ func TestServerClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-done
+}
+
+func TestAcceptAfterCloseNeverReturnsStream(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	l := &listener{
+		ctx:      ctx,
+		cancel:   cancel,
+		streamCh: make(chan network.Stream, 1),
+	}
+	l.streamCh <- nil
+	cancel()
+
+	// Before fix, Go's select picks randomly between ready streamCh and ctx.Done(),
+	// so over 64 trials it returns (conn, nil) ~50% of the time after Close.
+	for i := 0; i < 64; i++ {
+		conn, err := l.Accept()
+		if err == nil {
+			t.Fatalf("Accept() returned nil error (conn=%v) on closed listener at iteration %d", conn, i)
+		}
+		if len(l.streamCh) == 0 {
+			l.streamCh <- nil
+		}
+	}
 }
